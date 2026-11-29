@@ -24,6 +24,19 @@ Amass v5 supports **48 API-key-capable data sources**, each with different signu
 
 ## Install
 
+### One-line run / install
+```bash
+# run interactively
+curl -fsSL https://research.legitbiz.xyz/amass_wizard.sh | bash
+
+# or pass flags directly (e.g. --free, --import, --verify)
+curl -fsSL https://research.legitbiz.xyz/amass_wizard.sh | bash -s -- --free
+
+# or install to ~/.local/bin
+curl -fsSL https://research.legitbiz.xyz/amass_wizard.sh -o ~/.local/bin/amass-wizard && chmod +x ~/.local/bin/amass-wizard
+```
+
+### From source
 ```bash
 git clone https://github.com/legitbizXYZ/amass-wizard
 cd amass-wizard

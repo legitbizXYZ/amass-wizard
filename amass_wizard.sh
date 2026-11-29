@@ -23,7 +23,7 @@ FREE_ONLY=false
 IMPORT_ONLY=false
 ASSUME_YES=false
 
-if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+if [[ "${BASH_SOURCE[0]:-$0}" == "$0" ]]; then
   for arg in "$@"; do
     case "$arg" in
       --check)   NONINTERACTIVE=true ;;
@@ -1593,7 +1593,7 @@ EOF
   printf "%s\n" "$RESET"
 }
 
-[[ "${BASH_SOURCE[0]}" != "$0" ]] && return 0
+[[ "${BASH_SOURCE[0]:-$0}" != "$0" ]] && return 0
 
 if $NONINTERACTIVE; then banner; status_report; exit 0; fi
 
