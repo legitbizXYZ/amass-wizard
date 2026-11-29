@@ -1,79 +1,143 @@
 # amass-wizard
 
-Interactive install & configuration wizard for **OWASP Amass v5**.
+[![ci](https://github.com/legitbizXYZ/amass-wizard/actions/workflows/ci.yml/badge.svg)](https://github.com/legitbizXYZ/amass-wizard/actions/workflows/ci.yml)
+![shell](https://img.shields.io/badge/bash-3.2%2B-050505?logo=gnubash&logoColor=10b981)
+![license](https://img.shields.io/badge/license-MIT-050505)
+[![legit{biz}](https://img.shields.io/badge/legit%7Bbiz%7D-%E2%80%94research-10b981?labelColor=050505)](https://research.legitbiz.xyz)
 
-Amass v5 supports **48 API-key-capable data sources**, but configuring them means hand-editing `datasources.yaml` with six different credential shapes and zero feedback when something is wrong. This wizard walks you through all 48, one at a time: opens the signup page, takes the key, validates it against the live API, and writes it in the right shape.
+Interactive install, credential import, & live-validation wizard for **OWASP Amass v5**.
+
+Amass v5 supports **48 API-key-capable data sources**, each with different signup flows, rate-limit tiers, and six distinct YAML credential shapes—and zero feedback when a key has a typo, is expired, or isn't linked in `config.yaml`. `amass-wizard` gets you from a clean install to a verified, rate-limit-rotated recon setup in minutes.
+
+---
+
+## What's New in This Update
+
+- **Free-Tier Quickstart (`--free`) & Catalog Tiers:** Every data source is now tagged (`[FREE ★]`, `[FREEMIUM]`, `[PAID]`, `[RETIRED]`) so you can configure the **14 highest-ROI free sources** first instead of hitting enterprise paywalls or retired APIs.
+- **One-Command Key Import (`--import`):** Automatically discovers, deduplicates, and imports existing keys from **`subfinder`**, **`uncover`**, **`bbot`**, **`theHarvester`**, and standard **environment variables** (`SHODAN_API_KEY`, `GITHUB_TOKEN`, `PDCP_API_KEY`, etc.)—including stripping host prefixes (e.g. `2.intelx.io:key`) and splitting `email:key` pairs.
+- **Parallel Live Verification (`--verify`) Across 22 APIs + Quota Readouts:** Expanded live validation from 7 → **22 sources**, executed **in parallel**, with plan/credit telemetry (remaining searches, credits, `@username`) and accurate separation between bad keys (`401`/`403` + HTTP-200 JSON error payloads) and transient rate limits (`429`/`5xx`/timeouts).
+- **Multi-Key Rate-Limit Rotation:** Add multiple keys per source (`[a]dd another key` → `account1`, `account2`, `account3`, ...) so Amass automatically rotates free-tier tokens on rate-limited APIs like GitHub and VirusTotal.
+- **Scope Blacklists & Live Amass v5 Smoke Test:** Manage both in-scope root domains (`scope.domains`) and out-of-scope blacklisted subdomains (`scope.blacklist`), plus run an optional 60-second passive smoke test against `owasp.org` using Amass v5 (`amass enum` + `amass subs`).
+- **Hardened Security & Fresh-Install Bootstrap:** Auto-creates `~/.config/amass/{config,datasources}.yaml` (`chmod 700`/`600` via `umask 077`), auto-wires `options.datasources: "./datasources.yaml"`, keeps secrets out of `ps` process arguments (`curl -K -` stdin + env-scoped `yq strenv()`), ignores `apikey: null` template placeholders, and ships with an offline mock-HTTP + Bash 3.2/5.x test suite (`tests/test_wizard.sh`) and GitHub Actions CI.
+
+---
 
 ## Install
 
 ```bash
-git clone https://github.com/NPCmillionaire/amass-wizard
+git clone https://github.com/legitbizXYZ/amass-wizard
 cd amass-wizard
 chmod +x amass_wizard.sh
+# optional: expose on PATH
+ln -sf "$PWD/amass_wizard.sh" ~/.local/bin/amass-wizard
 ```
 
-Requirements:
-- **Amass v5** (`brew install amass`)
-- **yq** (mikefarah v4) — `brew install yq` — used for safe YAML merges
-- `curl`, `jq` — for live key validation
-- macOS (`open`) or Linux (`xdg-open`) for the "open link" step
+### Requirements
+- **Amass v5** (`brew install amass`, or `go install -v github.com/owasp-amass/amass/v5/cmd/amass@master`)
+- **yq** (`mikefarah/yq` v4) — `brew install yq` — required for safe YAML merges
+- `curl`, `jq` — for live API key validation and quota extraction
+- macOS (`open`) or Linux (`xdg-open`) for opening signup URLs in your browser
+
+---
 
 ## Usage
 
 ```bash
-./amass_wizard.sh          # interactive wizard
-./amass_wizard.sh --check  # status only
-./amass_wizard.sh --all    # non-interactive, defaults only
+./amass_wizard.sh              # interactive main menu
+./amass_wizard.sh --free       # walk only the 14 best free-tier sources
+./amass_wizard.sh --import     # import keys from subfinder/uncover/bbot/theHarvester/env
+./amass_wizard.sh --import -y  # non-interactive import (auto-confirm)
+./amass_wizard.sh --verify     # parallel live health & quota check on all saved keys
+./amass_wizard.sh --list       # show all 48 sources, shapes, tiers, and configured state
+./amass_wizard.sh --check      # status & masked credential summary
 ```
 
-At the prompt:
+Inside the interactive API-keys menu (`3) Configure data source API keys`):
 
-- **`list`** — show all 48 sources, ✔ next to the ones already configured
-- **`<source name>`** — e.g. `Censys` — walk through that one source
-- **`all`** — walk through everything
-- **`done`** — finish
+- **`free`** — walk only the 14 `[FREE ★]` sources
+- **`import`** — scan recon tools & env vars and merge newly discovered keys
+- **`verify`** — run parallel live checks across all configured credentials
+- **`list`** — display the 48-source catalog with `✔` and tier badges
+- **`<source name>`** — e.g. `shodan` or `GitHub` (case-insensitive) — configure, `[a]dd` a rotation key, `[r]eplace`, or `[d]elete`
+- **`all`** — walk all non-retired sources
+- **`done`** — return to main menu
 
-Per source you get the signup/key-page URL, `[o]pen` to launch it in your browser, `[e]nter key` (hidden input), `[s]kip`. Progress shows like `9/48 sources configured`.
+---
 
-## What it validates
+## Live API Validation (22 Sources)
 
-Before saving, these sources get a live API ping, so a typo doesn't become a silently-dead entry:
+Before saving (and whenever you run `--verify`), `amass-wizard` probes these 22 APIs—catching typos, revoked keys, and APIs that return `200 OK` with an embedded JSON error object:
 
-| Source | Check |
-|---|---|
-| Shodan | `GET /api-info` |
-| Censys | `GET /api/v2/account` (key + secret) |
-| GitHub | `GET /user` with the token |
-| GitLab | `GET /api/v4/user` with `PRIVATE-TOKEN` |
-| SecurityTrails | `GET /v1/ping` |
-| BinaryEdge | `GET /v1/user/subscription` |
-| VirusTotal | users endpoint |
+| Source | Live Probe | Telemetry Extracted |
+|---|---|---|
+| **Shodan** | `GET /api-info` | Plan name & remaining query credits |
+| **Censys** | `GET /v3/global/asset/host/8.8.8.8` (Platform v3 Bearer PAT) | Validated status |
+| **GitHub** | `GET /user` | `@login` handle |
+| **GitLab** | `GET /api/v4/user` | `@username` handle |
+| **Chaos** | `GET /dns/example.com/subdomains` | Validated status |
+| **URLScan** | `GET /user/quotas` | Remaining daily searches |
+| **VirusTotal** | `GET /api/v3/users/{key}` | Daily API request usage/allowance |
+| **AlienVault** | `GET /api/v1/users/me` | `@username` handle |
+| **SecurityTrails** | `GET /v1/ping` | Validated status |
+| **Hunter** | `GET /v2/account` | Plan name & searches left |
+| **IPinfo** | `GET /me` | Remaining monthly requests |
+| **FullHunt** | `GET /api/v1/auth/status` | Remaining credits |
+| **LeakIX** | `GET /api/subdomains/example.com` | Validated status |
+| **Netlas** | `GET /api/users/current/` | Validated status |
+| **IPdata** | `GET /?api-key=...` | Validated status |
+| **WhoisXMLAPI** | `GET /user-service/account-balance` | Credit balance |
+| **BeVigil** | `GET /api/example.com/subdomains/` | Validated status |
+| **ONYPHE** | `GET /api/v2/user` (checks `.error == 0`) | Remaining credits |
+| **FOFA** | `GET /api/v1/info/my` (checks `.error == false`) | `@username` handle |
+| **Quake** | `GET /api/v3/user/info` (checks `.code == 0`) | Credit balance |
+| **BinaryEdge** | `GET /v2/user/subscription` | Requests left |
+| **BuiltWith** | `GET /usagev2/api.json` (checks `.Errors` empty) | Remaining lookups |
 
-URLScan gets a format check only (no cheap validate endpoint). Everything else saves marked "no online check available."
+All other sources save cleanly with `no online check available`.
 
-## Credential shapes supported
+---
 
-All six shapes from [`examples/datasources.yaml`](https://github.com/owasp-amass/amass/blob/master/examples/datasources.yaml) in the amass repo:
+## Automatic Key Import (`--import`)
+
+`./amass_wizard.sh --import` checks the following locations (deduplicating against keys already in `datasources.yaml` and preserving multi-key arrays for rotation):
+
+1. **ProjectDiscovery `subfinder`:** `~/.config/subfinder/provider-config.yaml` (override with `AMASS_IMPORT_SUBFINDER`)
+2. **ProjectDiscovery `uncover`:** `~/.config/uncover/provider-config.yaml` (override with `AMASS_IMPORT_UNCOVER`)
+3. **`bbot`:** `~/.config/bbot/secrets.yml` (override with `AMASS_IMPORT_BBOT`)
+4. **`theHarvester`:** `~/.theHarvester/api-keys.yaml` (override with `AMASS_IMPORT_HARVESTER`)
+5. **Environment variables:** `SHODAN_API_KEY`, `GITHUB_TOKEN` / `GH_TOKEN`, `GITLAB_TOKEN`, `PDCP_API_KEY` / `CHAOS_KEY`, `VIRUSTOTAL_API_KEY` / `VT_API_KEY`, `URLSCAN_API_KEY`, `OTX_API_KEY` / `ALIENVAULT_API_KEY`, `SECURITYTRAILS_API_KEY`, `HUNTER_API_KEY`, `IPINFO_TOKEN`, `IPDATA_API_KEY`, `FULLHUNT_API_KEY`, `NETLAS_API_KEY`, `LEAKIX_API_KEY`, `BINARYEDGE_API_KEY`, `WHOISXML_API_KEY`, `BUILTWITH_API_KEY`, `BEVIGIL_API_KEY`, `ONYPHE_API_KEY`, `QUAKE_TOKEN`, `HACKERTARGET_API_KEY`, `CENSYS_PAT` / `CENSYS_API_TOKEN` (or `CENSYS_API_ID` + `CENSYS_API_SECRET`), and `FOFA_EMAIL` + `FOFA_KEY`.
+
+---
+
+## Credential Shapes & Multi-Key Rotation
+
+Supports all six credential structures from upstream [`examples/datasources.yaml`](https://github.com/owasp-amass/amass/blob/master/examples/datasources.yaml), plus arbitrary `account2`, `account3`, ... rotation slots:
 
 - `account.apikey` — most sources
-- `account.apikey` + `account.secret` — Censys
+- `account.apikey` (+ optional `account.secret`) — Censys
 - `account.username` + `account.password` — CIRCL, Spamhaus, ZoomEye
 - `account.username` + `account.apikey` — PassiveTotal, FOFA, Yandex, CertCentral
-- `account1` / `account2` apikeys — C99
-- `app1` / `app2` with key+secret — FacebookCT
+- `account1` / `account2` apikeys — C99 (and any source with rotated keys)
+- `app1` / `app2` with `apikey` + `secret` — FacebookCT
 
-## Safety
+---
 
-- Writes only to `~/.config/amass/datasources.yaml` and `~/.config/amass/config.yaml`
-- Upsert by source name — running twice never duplicates a Shodan
-- Keys are read with hidden input, never echoed
-- Files locked to `600` after every write
-- Per-source TTLs pre-filled to the amass defaults (Shodan 7 days, Chaos/GitLab 3 days, etc.)
+## Safety & Testing
+
+- **Scoped writes:** Touches only `~/.config/amass/datasources.yaml` and `~/.config/amass/config.yaml` (override directory via `AMASS_CONFIG_DIR`).
+- **No process-list leaks:** `curl` receives URLs and headers via stdin (`curl -K -`), and `yq` receives secrets via environment-scoped `strenv()`, keeping credentials out of `ps` `argv` and immune to YAML special-character injection.
+- **Strict file modes:** Config directory locked to `700` and YAML files created/updated under `umask 077` (`600`).
+- **Test suite:** Run offline unit, YAML, import, rotation, Bash 3.2/5.x, and local mock-HTTP server tests with:
+  ```bash
+  ./tests/test_wizard.sh          # hermetic offline + mock-API suite
+  ./tests/test_wizard.sh --live   # also verify dummy-key rejection against live APIs
+  ```
+
+---
 
 ## Why
 
-See the write-up: [Half Your Amass Sources Are Silent. I Counted, Then Built the Wizard.](
-https://medium.com/@NPCmillionaire) — and the proposal on the amass repo: [owasp-amass/amass#1159](https://github.com/owasp-amass/amass/issues/1159).
+See the write-up: [Half Your Amass Sources Are Silent. I Counted, Then Built the Wizard.](https://medium.com/@NPCmillionaire) — and the proposal on the amass repo: [owasp-amass/amass#1159](https://github.com/owasp-amass/amass/issues/1159).
 
 ## License
 
