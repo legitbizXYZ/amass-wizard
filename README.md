@@ -1,6 +1,7 @@
 # amass-wizard
 
 [![ci](https://github.com/legitbizXYZ/amass-wizard/actions/workflows/ci.yml/badge.svg)](https://github.com/legitbizXYZ/amass-wizard/actions/workflows/ci.yml)
+[![aur](https://img.shields.io/aur/version/amass-wizard?color=10b981&labelColor=050505)](https://aur.archlinux.org/packages/amass-wizard)
 ![shell](https://img.shields.io/badge/bash-3.2%2B-050505?logo=gnubash&logoColor=10b981)
 ![license](https://img.shields.io/badge/license-MIT-050505)
 [![legit{biz}](https://img.shields.io/badge/legit%7Bbiz%7D-%E2%80%94research-10b981?labelColor=050505)](https://research.legitbiz.xyz)
@@ -23,6 +24,17 @@ Amass v5 supports **48 API-key-capable data sources**, each with different signu
 ---
 
 ## Install
+
+### Homebrew (recommended — auto-installs `amass`, `yq`, and `jq`)
+```bash
+brew install legitbizXYZ/tap/amass-wizard
+amass-wizard --free
+```
+
+### Arch Linux (AUR)
+```bash
+yay -S amass-wizard
+```
 
 ### One-line run / install
 ```bash
@@ -155,3 +167,16 @@ See the write-up: [Half Your Amass Sources Are Silent. I Counted, Then Built the
 ## License
 
 MIT
+
+---
+
+## More from [`legit{biz} —research`](https://research.legitbiz.xyz)
+
+| Tool | What it does | Install |
+|---|---|---|
+| **[doxxx](https://github.com/legitbizXYZ/doxxx)** | Local-first username, email & phone OSINT CLI + MCP server (3,158 modules, 5-hop pivots) | `uv tool install doxxx` · `brew install legitbizXYZ/tap/doxxx` · `yay -S doxxx` |
+| **[govint](https://github.com/legitbizXYZ/govint)** | Public-records OSINT across 20 US databases into one entity graph & sourced dossier | `uv tool install govint` · `brew install legitbizXYZ/tap/govint` · `yay -S govint` |
+| **[unredact.tools](https://github.com/legitbizXYZ/unredact.tools)** | Inspect & scrub leaking metadata, failed PDF redactions, hidden layers & tracking dots | `uv tool install unredact-tools` · `brew install legitbizXYZ/tap/unredact-tools` · `yay -S unredact-tools` |
+| **[keyhound](https://github.com/legitbizXYZ/keyhound)** | Parallel Rust TUI & scanner for secrets, PII & cards across trees, git, archives & mail | `cargo install --git https://github.com/legitbizXYZ/keyhound` · `yay -S keyhound` · `pacman -S keyhound` |
+| **[bettertui](https://github.com/legitbizXYZ/bettertui)** | Textual TUI & local web dashboard driving `bettercap` over its REST/WebSocket API | `uv tool install bettercaptui` · `brew install legitbizXYZ/tap/bettertui` · `yay -S bettertui` |
+| **[hydra-onion](https://github.com/legitbizXYZ/hydra-onion)** | Hardened loopback-only Tor v3 onion service wrapper with x25519 client auth | `git clone https://github.com/legitbizXYZ/hydra-onion` |
