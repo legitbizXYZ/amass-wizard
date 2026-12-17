@@ -22,6 +22,8 @@ VERIFY_ONLY=false
 FREE_ONLY=false
 IMPORT_ONLY=false
 ASSUME_YES=false
+SHOW_HELP=false
+VERSION="0.1.0"
 
 if [[ "${BASH_SOURCE[0]:-$0}" == "$0" ]]; then
   for arg in "$@"; do
@@ -32,7 +34,7 @@ if [[ "${BASH_SOURCE[0]:-$0}" == "$0" ]]; then
       --free)    FREE_ONLY=true ;;
       --import)  IMPORT_ONLY=true ;;
       -y|--yes)  ASSUME_YES=true ;;
-      -h|--help) sed -n '2,13p' "$0"; exit 0 ;;
+      -h|--help) SHOW_HELP=true ;;
       *) echo "Unknown option: $arg" >&2; exit 1 ;;
     esac
   done
@@ -46,6 +48,18 @@ ok()   { printf "  %s✔%s %s\n" "$GREEN" "$RESET" "$1"; }
 warn() { printf "  %s!%s %s\n" "$YELLOW" "$RESET" "$1"; }
 fail() { printf "  %s✘%s %s\n" "$RED" "$RESET" "$1" >&2; }
 link() { printf "  %s➜%s %s\n" "$CYAN" "$RESET" "$1"; }
+
+# legit{biz} house palette (Research Noir, shared with doxxx/govint/lockbox).
+# Used by the banner and --help; plain when piped or when NO_COLOR is set.
+if [[ -t 1 && -z "${NO_COLOR+x}" && "${TERM:-}" != "dumb" ]]; then
+  C_EM=$'\033[38;2;16;185;129m';  C_EMB=$'\033[1;38;2;16;185;129m'
+  C_EMDIM=$'\033[38;2;5;150;105m'; C_FG=$'\033[1;38;2;228;228;231m'
+  C_MUTED=$'\033[38;2;161;161;170m'; C_DIM=$'\033[38;2;113;113;122m'
+  C_BORDER=$'\033[38;2;63;63;70m'; C_AMBER=$'\033[38;2;245;158;11m'
+  C_UL=$'\033[4m'; C_RST=$'\033[0m'
+else
+  C_EM=; C_EMB=; C_EMDIM=; C_FG=; C_MUTED=; C_DIM=; C_BORDER=; C_AMBER=; C_UL=; C_RST=
+fi
 
 confirm() {
   if $ASSUME_YES; then return 0; fi
@@ -1581,19 +1595,110 @@ smoke_test() {
 }
 
 # ---------- Main ------------------------------------------------------------------
+# term_cols: terminal width. Call it as $(term_cols) only after checking
+# [[ -t 1 ]] yourself: inside $(...) stdout is a pipe, so neither tput nor
+# a -t 1 test can see the terminal.
+term_cols() {
+  local c
+  c="$(stty size </dev/tty 2>/dev/null)" && c="${c##* }"
+  [[ "$c" =~ ^[0-9]+$ ]] || c="${COLUMNS:-80}"
+  printf '%s' "$c"
+}
+
+# rule N: a line of N box-drawing dashes (no tr: BSD tr mangles UTF-8).
+rule() {
+  local i out=""
+  for ((i = 0; i < $1; i++)); do out+="─"; done
+  printf '%s%s%s\n' "$C_BORDER" "$out" "$C_RST"
+}
+
+# A loving parody of Amass's own banner.
 banner() {
-  printf "%s" "$CYAN"
+  local cols="${COLUMNS:-80}"
+  [[ -t 1 ]] && cols="$(term_cols)"
+  if (( cols < 80 )); then
+    printf '\n %s▌WIZARD%s %sv%s%s  %samass v5 setup%s   %slegit{biz} —research%s\n\n' \
+      "$C_EMB" "$C_RST" "$C_DIM" "$VERSION" "$C_RST" "$C_MUTED" "$C_RST" "$C_FG" "$C_RST"
+    return
+  fi
+  printf '\n%s' "$C_EM"
   cat <<'EOF'
-   ___   __  __  ____
-  / _ | /  |/  |/ ___|   Install & config wizard
- | | | | /| / | |       OWASP Amass v5 — 48 data sources
- | |_| | | | | | |___
-  \___/|_| |_|  \____|
+      .+++:.         .o.                                                  .+&
+    +W@@@@@@@8+:.    :@:                                                  &@+
+    o@+   .+.   +@o       :W@@WWW@@8     .+o8W8o.    &@+ .+W@@o     .+o8W8o&@+
+    W@:   &@+   :@W .o@   ..    .#@o   :#@#+..+@@:   &@+o@#:.:@&  :#@#+..+@@+
+    &@+   &@+   +@& :@@        .@W:   +@W.     &@+   &@@W.       +@W.     &@+
+    +@W   &@+   W@+  @@       o@#.    @@.      &@+   &@W         @@.      &@+
+    .@@.  8@8  .@@.  @@      W@o      @@       &@+   &@+         @@       &@+
+     W@: .@@@. :@W   @@     +@8.      W@:     .@@+   &@+         W@:     .@@+
+     :@W.W@ @W.W@:   @@    &@+        :@W:  .+@#@+   &@+         :@W:  .+@#@+
+      +@@#. .#@@+    W@.  o@@WWWW@@&.  :W@WW@#:#@:   &@+          :W@WW@#:#@:
+       .:     :.     :@W:         .:+   .+oo+.  :@W: :&:           .+oo+.  :@W:
+      +o&&&&&&&+.     ..
 EOF
-  printf "%s\n" "$RESET"
+  printf '%s\n' "$C_RST"
+  printf '%s%79s%s\n' "$C_DIM" "v$VERSION" "$C_RST"
+  # Pre-padded: printf pads by bytes, and the em dash is 3 of them.
+  printf '%s%s%s\n' "$C_MUTED" "                                            legit{biz} —research - @legitbizXYZ" "$C_RST"
+  printf '%s%s%s\n\n' "$C_MUTED" "                                  In-depth API Key Wrangling and YAML Avoidance" "$C_RST"
+}
+
+HELP_TIPS=(
+  "--import pulls keys from subfinder, uncover, bbot and theHarvester."
+  "--verify live-checks your keys in parallel. typos show in seconds."
+  "--free walks only the free-tier sources. start there."
+  "AMASS_CONFIG_DIR points the wizard at a different amass config."
+  "keys are masked on screen and the config dir is locked to chmod 700."
+)
+
+print_help() {
+  banner
+  local e tier total=${#SOURCES[@]} free=0 keys cols="${COLUMNS:-80}"
+  [[ -t 1 ]] && cols="$(term_cols)"
+  (( cols > 80 )) && cols=80
+  for e in "${SOURCES[@]}"; do
+    IFS='|' read -r _ _ _ _ tier <<<"$e"
+    [[ "$tier" == "free" ]] && free=$((free + 1))
+  done
+
+  printf '%sUsage:%s %samass-wizard%s %s[--free|--import|--verify|--check|--list] [-y]%s\n\n' \
+    "$C_DIM" "$C_RST" "$C_EMB" "$C_RST" "$C_FG" "$C_RST"
+  local row
+  for row in \
+    "(none)|Interactive install & config wizard" \
+    "--free|Walk the $free high-value free data sources" \
+    "--import|Import keys from subfinder/uncover/bbot/theHarvester/env" \
+    "--verify|Live-validate all configured keys in parallel" \
+    "--check|Report current status only" \
+    "--list|Show the $total-source catalog, tiers, and state" \
+    "-y, --yes|Auto-confirm non-destructive prompts (e.g. with --import)" \
+    "-h, --help|Show the program usage message"; do
+    printf '  %s%-11s%s %s%s%s\n' "$C_EMB" "${row%%|*}" "$C_RST" "$C_MUTED" "${row#*|}" "$C_RST"
+  done
+  echo
+
+  rule "$cols"
+  printf ' %s●%s %s%s%s%s sources%s   %s●%s %s%s%s%s free%s   ' \
+    "$C_EM" "$C_RST" "$C_FG" "$total" "$C_RST" "$C_MUTED" "$C_RST" \
+    "$C_EM" "$C_RST" "$C_FG" "$free" "$C_RST" "$C_MUTED" "$C_RST"
+  if [[ ! -f "$DS_CFG" ]]; then
+    printf '%s▲%s %skeys: none yet (run the wizard)%s\n' "$C_AMBER" "$C_RST" "$C_DIM" "$C_RST"
+  elif ! have_yq_v4; then
+    printf '%s▲%s %skeys: install yq v4 to count%s\n' "$C_AMBER" "$C_RST" "$C_DIM" "$C_RST"
+  else
+    keys="$(configured_count)"
+    printf '%s●%s %s%s/%s keys set (--verify)%s\n' "$C_EM" "$C_RST" "$C_DIM" "$keys" "$total" "$C_RST"
+  fi
+  rule "$cols"
+  printf ' %s┃%s %slegit{biz} —research%s   %s%sresearch.legitbiz.xyz%s\n' \
+    "$C_EM" "$C_RST" "$C_FG" "$C_RST" "$C_EM" "$C_UL" "$C_RST"
+  printf ' %s┃%s %swe find it before they do.%s\n' "$C_EM" "$C_RST" "$C_MUTED" "$C_RST"
+  printf ' %stip ›%s %s%s%s\n\n' "$C_EMB" "$C_RST" "$C_DIM" "${HELP_TIPS[RANDOM % ${#HELP_TIPS[@]}]}" "$C_RST"
 }
 
 [[ "${BASH_SOURCE[0]:-$0}" != "$0" ]] && return 0
+
+if $SHOW_HELP; then print_help; exit 0; fi
 
 if $NONINTERACTIVE; then banner; status_report; exit 0; fi
 
