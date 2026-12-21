@@ -19,7 +19,7 @@ Amass v5 supports **48 API-key-capable data sources**, each with different signu
 - **Parallel Live Verification (`--verify`) Across 22 APIs + Quota Readouts:** Expanded live validation from 7 → **22 sources**, executed **in parallel**, with plan/credit telemetry (remaining searches, credits, `@username`) and accurate separation between bad keys (`401`/`403` + HTTP-200 JSON error payloads) and transient rate limits (`429`/`5xx`/timeouts).
 - **Multi-Key Rate-Limit Rotation:** Add multiple keys per source (`[a]dd another key` → `account1`, `account2`, `account3`, ...) so Amass automatically rotates free-tier tokens on rate-limited APIs like GitHub and VirusTotal.
 - **Scope Blacklists & Live Amass v5 Smoke Test:** Manage both in-scope root domains (`scope.domains`) and out-of-scope blacklisted subdomains (`scope.blacklist`), plus run an optional 60-second passive smoke test against `owasp.org` using Amass v5 (`amass enum` + `amass subs`).
-- **Hardened Security & Fresh-Install Bootstrap:** Auto-creates `~/.config/amass/{config,datasources}.yaml` (`chmod 700`/`600` via `umask 077`), auto-wires `options.datasources: "./datasources.yaml"`, keeps secrets out of `ps` process arguments (`curl -K -` stdin + env-scoped `yq strenv()`), ignores `apikey: null` template placeholders, and ships with an offline mock-HTTP + Bash 3.2/5.x test suite (`tests/test_wizard.sh`) and GitHub Actions CI.
+- **Hardened Security & Fresh-Install Bootstrap:** Auto-creates `{config,datasources}.yaml` in amass's own config directory (`~/.config/amass` on Linux, `~/Library/Application Support/amass` on macOS; `chmod 700`/`600` via `umask 077`), auto-wires `options.datasources: "./datasources.yaml"`, keeps secrets out of `ps` process arguments (`curl -K -` stdin + env-scoped `yq strenv()`), ignores `apikey: null` template placeholders, and ships with an offline mock-HTTP + Bash 3.2/5.x test suite (`tests/test_wizard.sh`) and GitHub Actions CI.
 
 ---
 
@@ -149,7 +149,7 @@ Supports all six credential structures from upstream [`examples/datasources.yaml
 
 ## Safety & Testing
 
-- **Scoped writes:** Touches only `~/.config/amass/datasources.yaml` and `~/.config/amass/config.yaml` (override directory via `AMASS_CONFIG_DIR`).
+- **Scoped writes:** Touches only `datasources.yaml` and `config.yaml` in amass's config directory (`~/.config/amass` on Linux, `~/Library/Application Support/amass` on macOS; override directory via `AMASS_CONFIG_DIR`).
 - **No process-list leaks:** `curl` receives URLs and headers via stdin (`curl -K -`), and `yq` receives secrets via environment-scoped `strenv()`, keeping credentials out of `ps` `argv` and immune to YAML special-character injection.
 - **Strict file modes:** Config directory locked to `700` and YAML files created/updated under `umask 077` (`600`).
 - **Test suite:** Run offline unit, YAML, import, rotation, Bash 3.2/5.x, and local mock-HTTP server tests with:

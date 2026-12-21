@@ -13,7 +13,20 @@
 #
 set -euo pipefail
 
-AMASS_CONFIG_DIR="${AMASS_CONFIG_DIR:-$HOME/.config/amass}"
+AMASS_CONFIG_DIR="${AMASS_CONFIG_DIR:-}"
+if [[ -z "$AMASS_CONFIG_DIR" ]]; then
+  # amass reads from os.UserConfigDir()/amass: ~/Library/Application Support/amass
+  # on macOS, ${XDG_CONFIG_HOME:-$HOME/.config}/amass elsewhere.
+  if [[ "$(uname -s)" == "Darwin" ]]; then
+    AMASS_CONFIG_DIR="$HOME/Library/Application Support/amass"
+    # keep using a config directory written by older versions of the wizard
+    if [[ ! -d "$AMASS_CONFIG_DIR" && -d "$HOME/.config/amass" ]]; then
+      AMASS_CONFIG_DIR="$HOME/.config/amass"
+    fi
+  else
+    AMASS_CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/amass"
+  fi
+fi
 MAIN_CFG="$AMASS_CONFIG_DIR/config.yaml"
 DS_CFG="$AMASS_CONFIG_DIR/datasources.yaml"
 NONINTERACTIVE=false
@@ -23,7 +36,7 @@ FREE_ONLY=false
 IMPORT_ONLY=false
 ASSUME_YES=false
 SHOW_HELP=false
-VERSION="0.1.0"
+VERSION="0.1.1"
 
 if [[ "${BASH_SOURCE[0]:-$0}" == "$0" ]]; then
   for arg in "$@"; do
