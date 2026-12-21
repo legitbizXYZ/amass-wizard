@@ -8,16 +8,30 @@
 
 Interactive install, credential import, & live-validation wizard for **OWASP Amass v5**.
 
-Amass v5 supports **48 API-key-capable data sources**, each with different signup flows, rate-limit tiers, and six distinct YAML credential shapes—and zero feedback when a key has a typo, is expired, or isn't linked in `config.yaml`. `amass-wizard` gets you from a clean install to a verified, rate-limit-rotated recon setup in minutes.
+Amass's sample `datasources.yaml` lists dozens of services that take an API key, but **Amass v5.1.3 only reads keys for 10 of them, and 3 of those services have shut down or removed the API it calls**. It accepts the rest without a warning. `amass-wizard` shows which keys your installed Amass uses, explains what each source is good for, and gets you to a verified setup in minutes.
+
+## Which keys does Amass v5 use?
+
+| | Sources |
+|---|---|
+| **Used by v5.1.3** | Chaos, VirusTotal, SecurityTrails, LeakIX, DNSRepo, ZETAlytics, Aviato |
+| **Read, but the service is gone** | BinaryEdge, PassiveTotal, Prospeo |
+| **Queried, but the key is ignored** | HackerTarget |
+| **In development upstream** | Shodan, Censys, IPinfo, FOFA, ZoomEye |
+| **Not used** | The other 34, including GitHub, GitLab, URLScan and AlienVault. They worked in v4.2.0. |
+
+The v5 rewrite removed the v4 source scripts, and most have not been rebuilt. This table was checked against the source code on 2026-12-21. The wizard reads the plugin list from your installed Amass, so its answer follows your version when you upgrade. If it can't read the list, it says so and assumes v5.1.3.
 
 ---
 
 ## What's New in This Update
 
-- **Free-Tier Quickstart (`--free`) & Catalog Tiers:** Every data source is now tagged (`[FREE ★]`, `[FREEMIUM]`, `[PAID]`, `[RETIRED]`) so you can configure the **14 highest-ROI free sources** first instead of hitting enterprise paywalls or retired APIs.
+- **Source details (`--info NAME`):** What each source is, what it's best for, its limits, and whether your Amass uses it. The same details appear before each key prompt.
+- **Honest status (`--check`, `--list`):** Keys that Amass uses are shown separately from keys that are saved but do nothing.
+- **Free-Tier Quickstart (`--free`) & Catalog Tiers:** Every data source is now tagged (`[FREE ★]`, `[FREEMIUM]`, `[PAID]`, `[RETIRED]`) and the quickstart begins with the free sources your Amass uses. The other free ones are optional.
 - **One-Command Key Import (`--import`):** Automatically discovers, deduplicates, and imports existing keys from **`subfinder`**, **`uncover`**, **`bbot`**, **`theHarvester`**, and standard **environment variables** (`SHODAN_API_KEY`, `GITHUB_TOKEN`, `PDCP_API_KEY`, etc.)—including stripping host prefixes (e.g. `2.intelx.io:key`) and splitting `email:key` pairs.
 - **Parallel Live Verification (`--verify`) Across 22 APIs + Quota Readouts:** Expanded live validation from 7 → **22 sources**, executed **in parallel**, with plan/credit telemetry (remaining searches, credits, `@username`) and accurate separation between bad keys (`401`/`403` + HTTP-200 JSON error payloads) and transient rate limits (`429`/`5xx`/timeouts).
-- **Multi-Key Rate-Limit Rotation:** Add multiple keys per source (`[a]dd another key` → `account1`, `account2`, `account3`, ...) so Amass automatically rotates free-tier tokens on rate-limited APIs like GitHub and VirusTotal.
+- **Multi-Key Rate-Limit Rotation:** Add multiple keys per source (`[a]dd another key` → `account1`, `account2`, `account3`, ...) so Amass can use more than one key on rate-limited APIs like VirusTotal.
 - **Scope Blacklists & Live Amass v5 Smoke Test:** Manage both in-scope root domains (`scope.domains`) and out-of-scope blacklisted subdomains (`scope.blacklist`), plus run an optional 60-second passive smoke test against `owasp.org` using Amass v5 (`amass enum` + `amass subs`).
 - **Hardened Security & Fresh-Install Bootstrap:** Auto-creates `{config,datasources}.yaml` in amass's own config directory (`~/.config/amass` on Linux, `~/Library/Application Support/amass` on macOS; `chmod 700`/`600` via `umask 077`), auto-wires `options.datasources: "./datasources.yaml"`, keeps secrets out of `ps` process arguments (`curl -K -` stdin + env-scoped `yq strenv()`), ignores `apikey: null` template placeholders, and ships with an offline mock-HTTP + Bash 3.2/5.x test suite (`tests/test_wizard.sh`) and GitHub Actions CI.
 
@@ -69,22 +83,24 @@ ln -sf "$PWD/amass_wizard.sh" ~/.local/bin/amass-wizard
 
 ```bash
 ./amass_wizard.sh              # interactive main menu
-./amass_wizard.sh --free       # walk only the 14 best free-tier sources
+./amass_wizard.sh --free       # walk the free sources your Amass uses
 ./amass_wizard.sh --import     # import keys from subfinder/uncover/bbot/theHarvester/env
 ./amass_wizard.sh --import -y  # non-interactive import (auto-confirm)
 ./amass_wizard.sh --verify     # parallel live health & quota check on all saved keys
-./amass_wizard.sh --list       # show all 48 sources, shapes, tiers, and configured state
+./amass_wizard.sh --list       # show all 50 sources, grouped by what your Amass uses
+./amass_wizard.sh --info shodan  # what a source does, its strengths, and its limits
 ./amass_wizard.sh --check      # status & masked credential summary
 ```
 
 Inside the interactive API-keys menu (`3) Configure data source API keys`):
 
-- **`free`** — walk only the 14 `[FREE ★]` sources
+- **`free`** — walk the free sources your Amass uses, then offer the rest
 - **`import`** — scan recon tools & env vars and merge newly discovered keys
 - **`verify`** — run parallel live checks across all configured credentials
-- **`list`** — display the 48-source catalog with `✔` and tier badges
+- **`list`** — display all 50 sources, grouped by what your Amass uses
+- **`info <name>`** — show what a source does, its strengths, and its limits
 - **`<source name>`** — e.g. `shodan` or `GitHub` (case-insensitive) — configure, `[a]dd` a rotation key, `[r]eplace`, or `[d]elete`
-- **`all`** — walk all non-retired sources
+- **`all`** — walk the sources your Amass uses, then offer the rest
 - **`done`** — return to main menu
 
 ---
@@ -156,6 +172,7 @@ Supports all six credential structures from upstream [`examples/datasources.yaml
   ```bash
   ./tests/test_wizard.sh          # hermetic offline + mock-API suite
   ./tests/test_wizard.sh --live   # also verify dummy-key rejection against live APIs
+  ./tests/check_upstream.sh       # has Amass changed which sources read a key?
   ```
 
 ---
@@ -163,6 +180,8 @@ Supports all six credential structures from upstream [`examples/datasources.yaml
 ## Why
 
 See the write-up: [Half Your Amass Sources Are Silent. I Counted, Then Built the Wizard.](https://medium.com/@NPCmillionaire) — and the proposal on the amass repo: [owasp-amass/amass#1159](https://github.com/owasp-amass/amass/issues/1159).
+
+The article says that keys for sources like Shodan, Censys and GitHub improve v5 results. That was wrong: v5.1.3 has no plugin for them. See [Which keys does Amass v5 use?](#which-keys-does-amass-v5-use)
 
 ## License
 

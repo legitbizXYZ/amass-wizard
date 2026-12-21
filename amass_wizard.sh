@@ -4,9 +4,10 @@
 #
 # Usage:
 #   ./amass_wizard.sh              # interactive wizard
-#   ./amass_wizard.sh --free       # walk only the 14 high-value FREE data sources
+#   ./amass_wizard.sh --free       # walk the free data sources your Amass uses
 #   ./amass_wizard.sh --check      # report current status only
-#   ./amass_wizard.sh --list       # show the 48-source catalog, tiers, and state
+#   ./amass_wizard.sh --list       # show the catalog, grouped by what your Amass uses
+#   ./amass_wizard.sh --info NAME  # what a source does, its strengths, and its limits
 #   ./amass_wizard.sh --verify     # live-validate all configured keys in parallel
 #   ./amass_wizard.sh --import     # import keys from subfinder/uncover/bbot/theHarvester/env
 #   ./amass_wizard.sh --yes        # auto-confirm non-destructive prompts (e.g. with --import)
@@ -36,11 +37,17 @@ FREE_ONLY=false
 IMPORT_ONLY=false
 ASSUME_YES=false
 SHOW_HELP=false
-VERSION="0.1.1"
+INFO_NAME=""
+VERSION="0.2.0"
 
 if [[ "${BASH_SOURCE[0]:-$0}" == "$0" ]]; then
-  for arg in "$@"; do
+  while [[ $# -gt 0 ]]; do
+    arg="$1"; shift
     case "$arg" in
+      --info)
+        [[ -n "${1:-}" && "$1" != -* ]] || { echo "--info needs a source name, e.g. --info Shodan" >&2; exit 1; }
+        INFO_NAME="$1"; shift ;;
+      --info=?*) INFO_NAME="${arg#*=}" ;;
       --check)   NONINTERACTIVE=true ;;
       --list)    LIST_ONLY=true ;;
       --verify)  VERIFY_ONLY=true ;;
@@ -207,16 +214,18 @@ EOF
   chmod 600 "$MAIN_CFG" 2>/dev/null || true
 }
 
-# ---------- Data source catalog (all 48 from examples/datasources.yaml) ------
+# ---------- Data source catalog ------------------------------------------------
+# The 48 names from Amass's sample datasources.yaml, plus Aviato and Prospeo.
+# Being listed here does not mean Amass uses the key: see SOURCE_INFO below.
 # Format: NAME|TTL(minutes)|signup URL|credential type|tier
 #   credtype: key | keysecret | userpass | userkey | dualkey | dualapp
 #   tier:     free | freemium | paid | retired
 SOURCES=(
   "Shodan|10080|https://account.shodan.io/register|key|free"
   "Censys|10080|https://platform.censys.io/account/api|keysecret|free"
-  "GitHub|4320|https://github.com/settings/tokens/new?scopes=repo&description=Amass|key|free"
+  "GitHub|4320|https://github.com/settings/tokens/new?description=Amass|key|free"
   "GitLab|4320|https://gitlab.com/-/user_settings/personal_access_tokens|key|free"
-  "Chaos|4320|https://chaos.projectdiscovery.io|key|free"
+  "Chaos|4320|https://cloud.projectdiscovery.io/settings/api-key|key|free"
   "URLScan|1440|https://urlscan.io/user/signup|key|free"
   "VirusTotal|10080|https://www.virustotal.com/gui/join-us|key|free"
   "AlienVault|1440|https://otx.alienvault.com/|key|free"
@@ -224,34 +233,34 @@ SOURCES=(
   "Hunter|1440|https://hunter.io/users/sign_up|key|free"
   "IPinfo|1440|https://ipinfo.io/|key|free"
   "HackerTarget|1440|https://hackertarget.com/member/|key|free"
-  "LeakIX|1440|https://leakix.net/user|key|free"
-  "FullHunt|1440|https://fullhunt.io/user/register|key|free"
-  "Netlas|1440|https://netlas.io/account/profile|key|freemium"
+  "LeakIX|1440|https://leakix.net/settings/api|key|free"
+  "FullHunt|1440|https://fullhunt.io/|key|free"
+  "Netlas|1440|https://netlas.io/|key|freemium"
   "IPdata|1440|https://ipdata.co/|key|freemium"
-  "WhoisXMLAPI|1440|https://www.whoisxmlapi.com/user/register|key|freemium"
+  "WhoisXMLAPI|1440|https://main.whoisxmlapi.com/signup|key|freemium"
   "BeVigil|1440|https://bevigil.com/|key|freemium"
   "ONYPHE|4320|https://www.onyphe.io/login|key|freemium"
   "FOFA|10080|https://fofa.info/|userkey|freemium"
-  "ZoomEye|1440|https://www.zoomeye.org/|userpass|freemium"
+  "ZoomEye|1440|https://www.zoomeye.ai/|userpass|freemium"
   "Quake|4320|https://quake.360.net/|key|freemium"
   "IntelX|1440|https://intelx.io/|key|freemium"
   "CIRCL|1440|https://www.circl.lu/services/passive-dns/|userpass|freemium"
   "Spamhaus|1440|https://www.spamhaus.org/|userpass|freemium"
-  "CertCentral|1440|https://www.entrust.com/certificate-transparency-log-dashboard|userkey|freemium"
+  "CertCentral|1440|https://www.digicert.com/account/login.php|userkey|freemium"
   "FacebookCT|4320|https://developers.facebook.com/|dualapp|freemium"
-  "Yandex|1440|https://yandex.com/dev/console/|userkey|freemium"
+  "Yandex|1440|https://yandex.cloud/en/services/search-api|userkey|freemium"
   "SOCRadar|1440|https://socradar.io/labs/|key|freemium"
-  "DNSRepo|1440|https://dnsrepo.noc.org/|key|freemium"
+  "DNSRepo|1440|https://dnsrepo.noc.org/?apiaccess|key|paid"
   "PublicWWW|10080|https://publicwww.com/|key|freemium"
   "BigDataCloud|1440|https://www.bigdatacloud.com/|key|freemium"
   "ASNLookup|1440|https://www.asnlookup.com/|key|freemium"
-  "BinaryEdge|10080|https://app.binaryedge.io/account/api|key|paid"
-  "PassiveTotal|10080|https://passivetotal.riskiq.com/|userkey|paid"
-  "DNSDB|4320|https://www.farsightsecurity.com/solutions/dnsdb/|key|paid"
+  "BinaryEdge|10080|https://app.binaryedge.io/account/api|key|retired"
+  "PassiveTotal|10080|https://passivetotal.riskiq.com/|userkey|retired"
+  "DNSDB|4320|https://www.domaintools.com/products/farsight-dnsdb/|key|paid"
   "BuiltWith|10080|https://builtwith.com/|key|paid"
   "Ahrefs|4320|https://ahrefs.com/|key|paid"
-  "C99|4320|https://c99.io/API%20keys.html|dualkey|paid"
-  "Pastebin|10080|https://pastebin.com/api_scrape_tos|key|paid"
+  "C99|4320|https://api.c99.nl/|dualkey|paid"
+  "Pastebin|10080|https://pastebin.com/doc_scraping_api|key|paid"
   "PentestTools|10080|https://pentest-tools.com/|key|paid"
   "ZETAlytics|1440|https://zetalytics.com/|key|paid"
   "ThreatBook|1440|https://x.threatbook.com/|key|paid"
@@ -260,14 +269,245 @@ SOURCES=(
   "Detectify|1440|https://detectify.com/|key|paid"
   "360PassiveDNS|3600|https://360.passivedns.cn/|key|paid"
   "BufferOver|1440|https://bufferover.io|key|retired"
+  "Aviato|10080|https://data.aviato.co|key|paid"
+  "Prospeo|10080|https://app.prospeo.io/api|key|freemium"
 )
 
+# ---------- What each source is good for, and whether Amass uses it ------------
+# Checked 2026-12-21 against the Amass v5.1.3 source, the v4.2.0 scripts, and the
+# upstream branch feature/ai-investigation-inference.
+# Format: NAME|support|what it is|best for|watch out|what Amass gets from it
+#   support:
+#     used     v5.1.3 has a plugin that reads this key
+#     broken   v5.1.3 reads this key, but the service no longer answers
+#     keyless  v5.1.3 queries this source but ignores the key
+#     dev      an unreleased Amass branch reads this key; v5.1.3 does not
+#     unused   worked in v4.2.0; no plugin reads this key in v5.1.3
+# These are defaults. source_support() corrects them for the installed Amass.
+KNOWN_AMASS="v5.1.3"
+SOURCE_INFO=(
+  "Shodan|dev|Search engine for internet-connected devices, built from its own scans.|Open ports, service banners and exposed devices.|Search needs query credits, and free accounts get few or none.|subdomains"
+  "Censys|dev|Internet-wide host and TLS certificate search.|Finding hosts and names through certificates.|The in-development plugin wants an API ID and secret, not a Platform token, so expect to re-enter it.|subdomains from certificates"
+  "GitHub|unused|Code hosting and code search.|Hostnames and secrets that leaked into public code.|Use a token with no scopes. The in-development GitHub plugin does not use a key.|subdomains found in code"
+  "GitLab|unused|Code hosting and code search.|Hostnames leaked in public GitLab projects.|Use a read-only token. The in-development GitLab plugin does not use a key.|subdomains found in code"
+  "Chaos|used|ProjectDiscovery's subdomain dataset, collected from many sources.|A fast, broad first pass, especially on bug bounty targets.|Free for personal use only. Limited to 60 requests a minute per IP.|subdomains"
+  "URLScan|unused|Public archive of scanned web pages and the requests they make.|Live web hosts and third-party links.|Scans you submit can be public. The in-development plugin does not use a key.|subdomains"
+  "VirusTotal|used|Malware and URL scanner with a large passive DNS store.|Wide subdomain coverage from a free key.|Public keys allow 500 requests a day, 4 a minute, for non-commercial use.|subdomains"
+  "AlienVault|unused|Open Threat Exchange (OTX), a community threat-intelligence feed.|Passive DNS on infrastructure seen in threat reports.|Community data, so quality and freshness vary.|subdomains and related domains"
+  "SecurityTrails|used|Historical DNS and WHOIS database.|Old and forgotten subdomains that no longer show up elsewhere.|The free quota is small and paid plans are expensive. Check your account page for the limit.|subdomains"
+  "Hunter|unused|Finds business email addresses for a domain.|Staff emails and the email format a company uses.|Mostly email data. v5.1.3 contains a Hunter plugin, but it is switched off.|subdomains from email sources"
+  "IPinfo|dev|IP address data: network owner, ASN and location.|Working out who runs an IP range.|Adds network context, not subdomains.|ASN and netblock details"
+  "HackerTarget|keyless|Hosted recon tools, including a DNS host search.|Quick subdomain lookups with no signup.|v5.1.3 always sends keyless requests, so a paid key does not raise the limit.|subdomains"
+  "LeakIX|used|Indexes exposed services, misconfigurations and leaks.|Hosts that are exposed right now.|Free plan: 3,000 requests a month, 1 a second, capped subdomain results, and a 15-day delay.|subdomains"
+  "FullHunt|unused|Attack-surface database of internet-facing assets.|A second opinion on a company's exposed hosts.|Free credits are limited.|subdomains"
+  "Netlas|unused|Internet scan data with DNS, WHOIS and certificate search.|Searching hosts by response content or certificate.|The free plan has a request limit.|subdomains"
+  "IPdata|unused|IP geolocation and threat data.|ASN and location lookups.|Adds network context, not subdomains.|ASN and netblock details"
+  "WhoisXMLAPI|unused|Large WHOIS and DNS data provider.|Reverse WHOIS: other domains with the same owner.|Uses credits, and different products draw on different balances.|subdomains, related domains and netblocks"
+  "BeVigil|unused|Data extracted from Android apps.|Hosts and API endpoints hidden inside mobile apps.|Only helps if the target has mobile apps.|subdomains found in apps"
+  "ONYPHE|unused|Search engine combining scans, passive DNS and threat data.|Linking IPs, domains and exposed services.|The most useful data is on paid plans.|subdomains and related domains"
+  "FOFA|dev|Chinese internet-wide asset search engine.|Hosts in Asia that Western scanners miss.|Results cost points. Your queries go to a service in China.|subdomains"
+  "ZoomEye|dev|Chinese search engine for devices and web services.|A second view of exposed services, strong in Asia.|The in-development plugin wants an API key, not a username and password, so expect to re-enter it.|subdomains"
+  "Quake|unused|Internet asset search engine from Qihoo 360.|Coverage of Chinese networks.|The site is mostly in Chinese and signup can be difficult from abroad.|subdomains"
+  "IntelX|unused|Search engine for leaks, pastes and dark-web content.|Hostnames that appear in leaked data.|Results may contain stolen personal data. Free access is limited.|subdomains found in leaks"
+  "CIRCL|unused|Passive DNS run by Luxembourg's national CERT.|Trusted historical DNS records.|Access is granted on request, mainly to security teams and researchers.|subdomains"
+  "Spamhaus|unused|Passive DNS from a major anti-abuse organisation.|Infrastructure linked to spam or malware.|Access needs a Spamhaus account and may be paid.|subdomains"
+  "CertCentral|unused|DigiCert's certificate management platform.|Names on certificates issued by DigiCert.|Meant for DigiCert customers.|subdomains from certificates"
+  "FacebookCT|unused|Meta's certificate transparency search.|Names on newly issued certificates.|Needs a Meta developer app. crt.sh gives Amass similar data without a key.|subdomains from certificates"
+  "Yandex|unused|Russian search engine with a search API.|Indexed pages that Google and Bing miss.|Now part of Yandex Cloud, so older keys may not work.|subdomains from search results"
+  "SOCRadar|unused|Threat-intelligence and attack-surface platform.|Extra coverage if your company already pays for it.|Aimed at business customers.|subdomains"
+  "DNSRepo|used|DNS archive from NOC.org.|Extra subdomains from a separate dataset.|Keys start at 20 dollars a month by email request. Without one, Amass still uses the public page.|subdomains"
+  "PublicWWW|unused|Search engine for website source code.|Sites that share a snippet, such as an analytics ID.|Free results are limited to popular sites.|subdomains found in page source"
+  "BigDataCloud|unused|IP geolocation and network data.|ASN and network lookups.|Adds network context, not subdomains.|ASN and netblock details"
+  "ASNLookup|unused|ASN lookup service sold through RapidAPI.|Mapping a company to its IP ranges.|Needs a RapidAPI key. Amass already gets similar data from RDAP and BGP sources.|ASN and netblock details"
+  "BinaryEdge|broken|Internet scanning platform bought by Coalition.|Nothing now. It was a scan and subdomain database.|Shut down on 31 March 2025. Old keys are rejected.|subdomains"
+  "PassiveTotal|broken|RiskIQ's passive DNS platform, bought by Microsoft.|Nothing now. It was a DNS and WHOIS history service.|Its API host no longer answers. Microsoft moved the data into Defender.|subdomains"
+  "DNSDB|unused|Farsight's passive DNS database, now owned by DomainTools.|Deep DNS history, among the largest available.|Paid, and priced for organisations.|subdomains"
+  "BuiltWith|unused|Tracks the technology that websites use.|Tech stacks, and sites linked by shared tracking IDs.|Focused on websites, not DNS.|subdomains"
+  "Ahrefs|unused|SEO tool with a large web crawl.|Subdomains that receive links or search traffic.|Expensive if you only want it for recon.|subdomains"
+  "C99|unused|Collection of small lookup APIs, including a subdomain finder.|Cheap extra subdomain coverage.|A small provider that says little about where its data comes from.|subdomains"
+  "Pastebin|unused|Paste site often used to share leaked text.|Hostnames and credentials in pastes.|The v4 script used psbdmp.ws, not Pastebin itself.|subdomains found in pastes"
+  "PentestTools|unused|Online security scanners with an API.|Subdomain scans run from someone else's servers.|Paid, and it actively scans. Only use it on targets you may test.|subdomains"
+  "ZETAlytics|used|Passive DNS provider, also known as Zone Cruncher.|Deep DNS history for investigations.|Prices are not public. You have to ask for access.|subdomains"
+  "ThreatBook|unused|Chinese threat-intelligence platform.|Context on malicious infrastructure in Asia.|Paid. Your queries go to a service in China.|subdomains"
+  "DNSlytics|unused|DNS, IP and domain relationship data.|Domains sharing an IP, name server or analytics ID.|The API is paid.|related domains and netblocks"
+  "Deepinfo|unused|Domain, DNS and attack-surface data provider.|Finding related domains and subdomains together.|Aimed at business customers.|subdomains, related domains and netblocks"
+  "Detectify|unused|Attack-surface monitoring service.|Pulling in assets you already monitor there.|Needs a paid account.|subdomains from your Detectify account"
+  "360PassiveDNS|unused|Passive DNS from Qihoo 360.|DNS history for Chinese networks.|Access is restricted, and the site did not respond when checked in December 2026.|subdomains"
+  "BufferOver|unused|Subdomain lookups from DNS and TLS scan data.|Nothing for new users. It was a popular free source.|The free API has been retired.|subdomains"
+  "Aviato|used|Company and people data provider.|Company details, employees and funding rounds.|Access goes through their sales team. It does not find subdomains.|company details, employees and funding"
+  "Prospeo|broken|Business email finder.|Nothing in Amass for now. It found staff emails for a domain.|Prospeo removed the API that Amass v5.1.3 calls, so a key has no effect.|email addresses"
+)
+
+# Sets INFO to the SOURCE_INFO line for a catalog name.
+INFO=""
+source_info() {
+  for INFO in "${SOURCE_INFO[@]}"; do
+    [[ "${INFO%%|*}" == "$1" ]] && return 0
+  done
+  INFO=""
+  return 1
+}
+
+# Go binaries keep the names of the functions linked into them, and the linker
+# drops plugins that Amass doesn't register. So the constructors found in the
+# binary are the plugins that this Amass runs, whatever its version.
+#   AMASS_DETECTED: plugins = read from the binary | v4 = v3/v4 scripts | none
+AMASS_DETECTED=""
+AMASS_PLUGINS=""
+AMASS_LABEL=""
+detect_amass() {
+  [[ -z "$AMASS_DETECTED" ]] || return 0
+  local bin ver=""
+  AMASS_DETECTED="none"
+  AMASS_LABEL="Amass $KNOWN_AMASS"
+  bin="${AMASS_BIN:-$(type -P amass || true)}"
+  [[ -n "$bin" && -r "$bin" ]] || return 0
+  ver="$("$bin" -version 2>&1 </dev/null | grep -oE 'v?[0-9]+\.[0-9]+\.[0-9]+' | head -1 || true)"
+  if [[ "$ver" =~ ^v?[34]\. ]]; then
+    AMASS_DETECTED="v4"
+    AMASS_LABEL="Amass v${ver#v}"
+    return 0
+  fi
+  AMASS_PLUGINS="$(LC_ALL=C grep -aoE 'amass/v[0-9]+/engine/plugins/[A-Za-z0-9_/]+\.New[A-Za-z0-9]+' "$bin" 2>/dev/null \
+    | sed 's/.*\.New//' | sort -u || true)"
+  # A wrapper script or an unexpected build has no plugin names: use the defaults.
+  [[ -n "$AMASS_PLUGINS" ]] || return 0
+  AMASS_DETECTED="plugins"
+  AMASS_LABEL="Amass${ver:+ v${ver#v}}"
+}
+
+has_plugin() {
+  local want="$1" p
+  case "$want" in
+    GitHub) want="GitHubOrganizations" ;;
+    GitLab) want="GitLabGroups" ;;
+    Hunter) want="HunterIO" ;;
+  esac
+  for p in $AMASS_PLUGINS; do
+    same_name "$p" "$want" && return 0
+  done
+  return 1
+}
+
+# Sets SUPPORT for a source on the installed Amass. Besides the values above,
+# "new" means this Amass has a plugin that the wizard doesn't know about yet.
+SUPPORT=""
+source_support() {
+  local name="$1"
+  detect_amass
+  SUPPORT="unused"
+  if source_info "$name"; then
+    SUPPORT="${INFO#*|}"
+    SUPPORT="${SUPPORT%%|*}"
+  fi
+  case "$AMASS_DETECTED" in
+    v4)
+      # Every catalog source had a v4 script except these two v5 additions.
+      case "$name" in
+        Aviato|Prospeo) SUPPORT="unused" ;;
+        BufferOver) SUPPORT="broken" ;;
+        *) [[ "$SUPPORT" == "broken" ]] || SUPPORT="used" ;;
+      esac
+      ;;
+    plugins)
+      if has_plugin "$name"; then
+        case "$SUPPORT" in
+          dev) SUPPORT="used" ;;
+          unused)
+            SUPPORT="new"
+            # Upstream's new plugins for these three work without a key.
+            case "$name" in GitHub|GitLab|URLScan) SUPPORT="keyless" ;; esac
+            ;;
+        esac
+      else
+        case "$SUPPORT" in used|broken|keyless) SUPPORT="unused" ;; esac
+      fi
+      ;;
+  esac
+}
+
+support_line() {
+  case "$1" in
+    used)    printf '%s✔ %s uses this key%s' "$GREEN" "$AMASS_LABEL" "$RESET" ;;
+    broken)  printf '%s✘ %s reads this key, but the service is gone%s' "$RED" "$AMASS_LABEL" "$RESET" ;;
+    keyless) printf '%s! %s queries this source but ignores your key%s' "$YELLOW" "$AMASS_LABEL" "$RESET" ;;
+    new)     printf '%s? %s has a plugin for this; key use not confirmed%s' "$CYAN" "$AMASS_LABEL" "$RESET" ;;
+    dev)     printf '%s! Not used by %s yet; support is in development%s' "$YELLOW" "$AMASS_LABEL" "$RESET" ;;
+    *)       printf '%s! Not used by %s%s' "$YELLOW" "$AMASS_LABEL" "$RESET" ;;
+  esac
+}
+
+# info_row LABEL TEXT: a labelled line, wrapped to fit 80 columns.
+info_row() {
+  local label="$1" line
+  while IFS= read -r line; do
+    printf '  %s%-10s%s %s\n' "$DIM" "$label" "$RESET" "${line% }"
+    label=""
+  done < <(printf '%s\n' "$2" | fold -s -w 66)
+}
+
+print_source_card() {
+  local name="$1" what best watch gets
+  source_support "$name"
+  printf '  %s\n' "$(support_line "$SUPPORT")"
+  [[ -n "$INFO" ]] || return 0
+  IFS='|' read -r _ _ what best watch gets <<<"$INFO"
+  info_row "What" "$what"
+  info_row "Best for" "$best"
+  info_row "Watch out" "$watch"
+  case "$SUPPORT" in
+    used|keyless) info_row "In Amass" "$gets" ;;
+    unused|dev) [[ "$name" == "Aviato" || "$name" == "Prospeo" ]] || info_row "In v4" "$gets" ;;
+  esac
+}
+
+print_info() {
+  local entry name ttl url type tier
+  entry="$(lookup_catalog_entry "$1")" || { fail "Unknown source '$1'. Run --list for valid names."; return 1; }
+  IFS='|' read -r name ttl url type tier <<<"$entry"
+  printf '\n%s%s[%s]%s %s\n' "$BOLD" "$CYAN" "$name" "$RESET" "$(tier_badge "$tier")"
+  print_source_card "$name"
+  info_row "Shape" "$type, refreshed every $ttl minutes"
+  [[ "$SUPPORT" == "broken" ]] || info_row "Get a key" "$url"
+  echo
+}
+
+# Names in datasources.yaml that have a credential, one per line.
+configured_names() {
+  [[ -f "$DS_CFG" ]] && have_yq_v4 || return 0
+  yq -r '.datasources[]? | select(([.creds[]? | (.apikey // .password // .secret // "")] | map(select(. != "" and . != "null")) | length) > 0) | .name' "$DS_CFG" 2>/dev/null | sort -u || true
+}
+
+# Saved sources whose key the installed Amass uses.
+used_count() {
+  local n=0 name
+  while IFS= read -r name; do
+    [[ -n "$name" ]] || continue
+    source_support "$name"
+    [[ "$SUPPORT" == "used" ]] && n=$((n + 1))
+  done < <(configured_names)
+  printf '%s' "$n"
+}
+
+progress_line() {
+  detect_amass
+  printf '%s saved, %s used by %s' "$(configured_count)" "$(used_count)" "$AMASS_LABEL"
+}
+
+# same_name A B: case-insensitive compare that starts no processes, because
+# the lookups below run it thousands of times.
+same_name() {
+  local rc=1
+  shopt -s nocasematch
+  [[ "$1" == "$2" ]] && rc=0
+  shopt -u nocasematch
+  return $rc
+}
+
 lookup_catalog_entry() {
-  local target; target="$(lower "$1")"
-  local e sname
+  local e
   for e in "${SOURCES[@]}"; do
-    sname="${e%%|*}"
-    if [[ "$(lower "$sname")" == "$target" ]]; then
+    if same_name "${e%%|*}" "$1"; then
       printf '%s' "$e"
       return 0
     fi
@@ -303,7 +543,8 @@ HTTP_BODY=""
 http_fetch_from_cfg() {
   local tmpbody
   tmpbody="$(mktemp)"
-  HTTP_CODE="$(curl -sS -m 10 -o "$tmpbody" -w '%{http_code}' -K - 2>/dev/null || printf '000')"
+  HTTP_CODE="$(curl -sS -m 10 -o "$tmpbody" -w '%{http_code}' -K - 2>/dev/null || true)"
+  HTTP_CODE="${HTTP_CODE:-000}"
   HTTP_BODY="$(cat "$tmpbody" 2>/dev/null || true)"
   rm -f "$tmpbody"
 }
@@ -920,10 +1161,8 @@ setup_one_source() {
   echo
   printf "%s%s[%s]%s %s %s(ttl: %sm, shape: %s)%s\n" \
     "$BOLD" "$CYAN" "$name" "$RESET" "$(tier_badge "$tier")" "$DIM" "$ttl" "$type" "$RESET"
-  link "Signup / key page:  $url"
-  if [[ "$tier" == "retired" ]]; then
-    warn "$name's free public API has been retired upstream — skip unless you have legacy access."
-  fi
+  print_source_card "$name"
+  [[ "$SUPPORT" == "broken" ]] || link "Signup / key page:  $url"
 
   if [[ -n "$existing" ]]; then
     ok "Already configured: $(existing_masked_summary "$name")"
@@ -1336,31 +1575,71 @@ import_existing_keys() {
     imported=$((imported + 1))
   done
 
-  ok "Imported $imported credential(s). Total configured: $(configured_count)/48 sources."
+  ok "Imported $imported credential(s). Sources: $(progress_line)."
   echo "  Tip: run './amass_wizard.sh --verify' to live-check all imported keys."
 }
 
 # ---------- Free-tier quickstart ---------------------------------------------
-walk_free_sources() {
-  require_yq_v4 || return 1
-  step "Free-tier quickstart (14 high-value free sources)"
-  local e tier
+# count_free used|other
+count_free() {
+  local e name tier n=0
   for e in "${SOURCES[@]}"; do
-    IFS='|' read -r _ _ _ _ tier <<<"$e"
+    IFS='|' read -r name _ _ _ tier <<<"$e"
     [[ "$tier" == "free" ]] || continue
+    source_support "$name"
+    if [[ "$1" == "used" ]]; then
+      [[ "$SUPPORT" == "used" ]] && n=$((n + 1))
+    elif [[ "$SUPPORT" != "used" ]]; then
+      n=$((n + 1))
+    fi
+  done
+  printf '%s' "$n"
+}
+
+# walk_sources free|all used|other: guided setup for one group.
+walk_sources() {
+  local e name tier
+  for e in "${SOURCES[@]}"; do
+    IFS='|' read -r name _ _ _ tier <<<"$e"
+    [[ "$tier" != "retired" ]] || continue
+    [[ "$1" == "all" || "$tier" == "free" ]] || continue
+    source_support "$name"
+    if [[ "$2" == "used" ]]; then
+      [[ "$SUPPORT" == "used" ]] || continue
+    else
+      [[ "$SUPPORT" != "used" && "$SUPPORT" != "broken" ]] || continue
+    fi
     setup_one_source "$e" || true
   done
-  ok "Free-tier pass complete: $(configured_count)/48 sources configured."
+}
+
+# Sources this Amass ignores are offered separately, and --yes never adds them.
+offer_other_sources() {
+  $ASSUME_YES && return 0
+  echo
+  if confirm "  Also set up $2 sources that $AMASS_LABEL doesn't use? The keys won't change its results yet."; then
+    walk_sources "$1" other
+  fi
+}
+
+walk_free_sources() {
+  require_yq_v4 || return 1
+  detect_amass
+  step "Free-tier quickstart ($(count_free used) free sources used by $AMASS_LABEL)"
+  walk_sources free used
+  offer_other_sources free "$(count_free other) more free"
+  ok "Free-tier pass complete. Sources: $(progress_line)."
 }
 
 # ---------- API keys menu -----------------------------------------------------
 setup_api_keys() {
   require_yq_v4 || return 1
   step "Data source API keys — guided setup"
-  echo "  Type a ${BOLD}source name${RESET} (case-insensitive), ${BOLD}free${RESET} for the 14 best free sources,"
-  echo "  ${BOLD}import${RESET} from subfinder/env, ${BOLD}verify${RESET} saved keys, ${BOLD}list${RESET} catalog, ${BOLD}all${RESET}, or ${BOLD}done${RESET}."
+  echo "  Type a ${BOLD}source name${RESET} (case-insensitive), ${BOLD}free${RESET} for the free ones,"
+  echo "  ${BOLD}info <name>${RESET} for details, ${BOLD}import${RESET} from subfinder/env,"
+  echo "  ${BOLD}verify${RESET} saved keys, ${BOLD}list${RESET} catalog, ${BOLD}all${RESET}, or ${BOLD}done${RESET}."
   while true; do
-    read -r -p "  > source / free / import / verify / list / all / done: " choice </dev/tty || break
+    read -r -p "  > source / info <name> / free / import / verify / list / all / done: " choice </dev/tty || break
     local lchoice; lchoice="$(lower "$(trim_ws "$choice")")"
     case "$lchoice" in
       done|""|"q") break ;;
@@ -1369,13 +1648,11 @@ setup_api_keys() {
       import) import_existing_keys || true ;;
       verify) verify_configured_keys || true ;;
       all)
-        local e tier
-        for e in "${SOURCES[@]}"; do
-          IFS='|' read -r _ _ _ _ tier <<<"$e"
-          [[ "$tier" == "retired" ]] && continue
-          setup_one_source "$e" || true
-        done
+        detect_amass
+        walk_sources all used
+        offer_other_sources all "the remaining"
         ;;
+      "info "*) print_info "$(trim_ws "${lchoice#info }")" || true ;;
       *)
         local match=""
         if match="$(lookup_catalog_entry "$lchoice")"; then
@@ -1385,24 +1662,42 @@ setup_api_keys() {
         fi
         ;;
     esac
-    ok "Progress: $(configured_count)/48 sources configured."
+    ok "Sources: $(progress_line)."
   done
 }
 
 print_catalog() {
+  local group title e name tier what mark saved rows cols=1000
+  detect_amass
+  [[ -t 1 ]] && cols="$(term_cols)"
+  saved=$'\n'"$(configured_names)"$'\n'
   echo
-  echo "  ${BOLD}Catalog (48 sources — 22 with live API checks)${RESET}"
-  printf "    %-3s %-16s %-10s %-12s\n" "" "SOURCE" "SHAPE" "TIER"
-  local e name type tier
-  for e in "${SOURCES[@]}"; do
-    IFS='|' read -r name _ _ type tier <<<"$e"
-    if [[ -n "$(existing_entry "$name")" ]]; then
-      printf "    %s✔%s   %-16s %-10s %s\n" "$GREEN" "$RESET" "$name" "$type" "$(tier_badge "$tier")"
-    else
-      printf "        %-16s %-10s %s\n" "$name" "$type" "$(tier_badge "$tier")"
-    fi
+  echo "  ${BOLD}Catalog (${#SOURCES[@]} sources, checked against $AMASS_LABEL)${RESET}"
+  [[ "$AMASS_DETECTED" == "none" ]] &&
+    warn "Couldn't read plugins from an installed Amass, so this assumes $KNOWN_AMASS."
+  for group in used new keyless dev broken unused; do
+    case "$group" in
+      used)    title="Used: these keys improve your results" ;;
+      new)     title="Plugin found: key use not confirmed by this wizard version" ;;
+      keyless) title="Queried without a key: your key is ignored" ;;
+      dev)     title="In development: not used yet, but worth keeping a key" ;;
+      broken)  title="Service gone: Amass reads the key, but it does nothing" ;;
+      unused)  title="Not used by $AMASS_LABEL" ;;
+    esac
+    rows=""
+    for e in "${SOURCES[@]}"; do
+      IFS='|' read -r name _ _ _ tier <<<"$e"
+      source_support "$name"
+      [[ "$SUPPORT" == "$group" ]] || continue
+      IFS='|' read -r _ _ what _ <<<"$INFO"
+      mark=" "
+      [[ "$saved" == *$'\n'"$name"$'\n'* ]] && mark="${GREEN}✔${RESET}"
+      (( ${#what} > cols - 32 )) && what="${what:0:$((cols - 35))}..."
+      rows+="$(printf '  %s %-15s %-9s %s' "$mark" "$name" "$tier" "$what")"$'\n'
+    done
+    [[ -n "$rows" ]] && printf '\n  %s%s%s\n%s' "$BOLD" "$title" "$RESET" "$rows"
   done
-  echo
+  printf '\n  ✔ = key saved. Details: --info NAME\n\n'
 }
 
 # ---------- Scope domains & out-of-scope blacklists ---------------------------
@@ -1543,16 +1838,32 @@ status_report() {
   fi
 
   if [[ -f "$DS_CFG" ]] && have_yq_v4; then
-    ok "datasources.yaml: $(configured_count)/48 sources configured"
-    echo
-    printf "    %-16s %-12s %s\n" "SOURCE" "TIER" "CREDENTIALS"
-    local e name tier
-    for e in "${SOURCES[@]}"; do
-      IFS='|' read -r name _ _ _ tier <<<"$e"
-      if [[ -n "$(existing_entry "$name")" ]]; then
-        printf "  %s✔  %-14s%s %-21s %s\n" "$GREEN" "$name" "$RESET" "$(tier_badge "$tier")" "$(existing_masked_summary "$name")"
+    ok "datasources.yaml: $(progress_line)"
+    detect_amass
+    [[ "$AMASS_DETECTED" == "none" ]] &&
+      warn "Couldn't read plugins from an installed Amass, so this assumes $KNOWN_AMASS."
+    local name used_rows="" idle_rows="" row reason
+    while IFS= read -r name; do
+      [[ -n "$name" ]] || continue
+      source_support "$name"
+      row="$(printf '    %-16s %s' "$name" "$(existing_masked_summary "$name")")"
+      if [[ "$SUPPORT" == "used" ]]; then
+        used_rows+="$row"$'\n'
+      else
+        case "$SUPPORT" in
+          broken)  reason="service gone" ;;
+          keyless) reason="key ignored" ;;
+          dev)     reason="in development" ;;
+          new)     reason="plugin found, key use not confirmed" ;;
+          *)       reason="no plugin"
+                   lookup_catalog_entry "$name" >/dev/null || reason="unknown name, check the spelling" ;;
+        esac
+        idle_rows+="$row ($reason)"$'\n'
       fi
-    done
+    done < <(configured_names)
+    [[ -n "$used_rows" ]] && printf '\n  %sKeys %s will use%s\n%s' "$BOLD" "$AMASS_LABEL" "$RESET" "$used_rows"
+    [[ -n "$idle_rows" ]] && printf '\n  %sSaved, but not improving results%s\n%s' "$BOLD" "$RESET" "$idle_rows"
+    return 0
   else
     warn "datasources.yaml missing (will be created when you add your first key)"
   fi
@@ -1659,7 +1970,8 @@ EOF
 HELP_TIPS=(
   "--import pulls keys from subfinder, uncover, bbot and theHarvester."
   "--verify live-checks your keys in parallel. typos show in seconds."
-  "--free walks only the free-tier sources. start there."
+  "--free walks the free sources your amass really uses. start there."
+  "--info NAME says what a source is good for, and if amass uses it."
   "AMASS_CONFIG_DIR points the wizard at a different amass config."
   "keys are masked on screen and the config dir is locked to chmod 700."
 )
@@ -1674,19 +1986,20 @@ print_help() {
     [[ "$tier" == "free" ]] && free=$((free + 1))
   done
 
-  printf '%sUsage:%s %samass-wizard%s %s[--free|--import|--verify|--check|--list] [-y]%s\n\n' \
+  printf '%sUsage:%s %samass-wizard%s %s[--free|--import|--verify|--check|--list|--info NAME] [-y]%s\n\n' \
     "$C_DIM" "$C_RST" "$C_EMB" "$C_RST" "$C_FG" "$C_RST"
   local row
   for row in \
     "(none)|Interactive install & config wizard" \
-    "--free|Walk the $free high-value free data sources" \
+    "--free|Walk the free data sources your Amass uses" \
     "--import|Import keys from subfinder/uncover/bbot/theHarvester/env" \
     "--verify|Live-validate all configured keys in parallel" \
     "--check|Report current status only" \
-    "--list|Show the $total-source catalog, tiers, and state" \
+    "--list|Show all $total sources, grouped by what your Amass uses" \
+    "--info NAME|What a source does, its strengths, and its limits" \
     "-y, --yes|Auto-confirm non-destructive prompts (e.g. with --import)" \
     "-h, --help|Show the program usage message"; do
-    printf '  %s%-11s%s %s%s%s\n' "$C_EMB" "${row%%|*}" "$C_RST" "$C_MUTED" "${row#*|}" "$C_RST"
+    printf '  %s%-12s%s %s%s%s\n' "$C_EMB" "${row%%|*}" "$C_RST" "$C_MUTED" "${row#*|}" "$C_RST"
   done
   echo
 
@@ -1717,6 +2030,7 @@ if $NONINTERACTIVE; then banner; status_report; exit 0; fi
 
 banner
 if $LIST_ONLY; then print_catalog; exit 0; fi
+if [[ -n "$INFO_NAME" ]]; then print_info "$INFO_NAME"; exit $?; fi
 if $VERIFY_ONLY; then verify_configured_keys; exit $?; fi
 if $IMPORT_ONLY; then import_existing_keys; exit $?; fi
 if $FREE_ONLY; then walk_free_sources; exit 0; fi
@@ -1726,8 +2040,8 @@ require_yq_v4 || true
 while true; do
   step "Main menu"
   echo "   1) Install Amass"
-  echo "   2) Free-tier quickstart (14 best free sources)"
-  echo "   3) Configure data source API keys (all 48)"
+  echo "   2) Free-tier quickstart (free sources your Amass uses)"
+  echo "   3) Configure data source API keys (all ${#SOURCES[@]})"
   echo "   4) Import keys from subfinder / uncover / bbot / theHarvester / env"
   echo "   5) Verify configured API keys (parallel live check)"
   echo "   6) Manage scope domains & blacklist"
