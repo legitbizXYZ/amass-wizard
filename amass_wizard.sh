@@ -73,12 +73,12 @@ link() { printf "  %s➜%s %s\n" "$CYAN" "$RESET" "$1"; }
 # Used by the banner and --help; plain when piped or when NO_COLOR is set.
 if [[ -t 1 && -z "${NO_COLOR+x}" && "${TERM:-}" != "dumb" ]]; then
   C_EM=$'\033[38;2;16;185;129m';  C_EMB=$'\033[1;38;2;16;185;129m'
-  C_EMDIM=$'\033[38;2;5;150;105m'; C_FG=$'\033[1;38;2;228;228;231m'
+  C_FG=$'\033[1;38;2;228;228;231m'
   C_MUTED=$'\033[38;2;161;161;170m'; C_DIM=$'\033[38;2;113;113;122m'
   C_BORDER=$'\033[38;2;63;63;70m'; C_AMBER=$'\033[38;2;245;158;11m'
   C_UL=$'\033[4m'; C_RST=$'\033[0m'
 else
-  C_EM=; C_EMB=; C_EMDIM=; C_FG=; C_MUTED=; C_DIM=; C_BORDER=; C_AMBER=; C_UL=; C_RST=
+  C_EM=; C_EMB=; C_FG=; C_MUTED=; C_DIM=; C_BORDER=; C_AMBER=; C_UL=; C_RST=
 fi
 
 confirm() {
