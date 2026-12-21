@@ -20,7 +20,7 @@ jobs:
           yq --version
 
       - name: ShellCheck
-        run: shellcheck -S warning amass_wizard.sh tests/test_wizard.sh
+        run: shellcheck -S warning amass_wizard.sh tests/test_wizard.sh tests/check_upstream.sh
 
       - name: Run test suite
         run: |

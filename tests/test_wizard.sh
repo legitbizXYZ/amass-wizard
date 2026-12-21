@@ -66,7 +66,11 @@ unset SHODAN_API_KEY GITHUB_TOKEN GH_TOKEN GITLAB_TOKEN PDCP_API_KEY CHAOS_KEY \
 "$WIZARD" --help | grep -- "--free" >/dev/null
 "$WIZARD" --help | grep -- "--import" >/dev/null
 "$WIZARD" --check | grep "datasources.yaml missing" >/dev/null
-"$WIZARD" --list | grep "Catalog (48 sources" >/dev/null
+"$WIZARD" --list | grep "Catalog (50 sources" >/dev/null
+"$WIZARD" --info shodan | grep "Best for" >/dev/null
+"$WIZARD" --info=Shodan | grep "Best for" >/dev/null
+! "$WIZARD" --info nosuchsource >/dev/null 2>&1 || fail_inner "--info should reject an unknown source"
+! "$WIZARD" --info >/dev/null 2>&1 || fail_inner "--info should need a name"
 "$WIZARD" --verify | grep "No configured keys" >/dev/null
 "$WIZARD" --import --yes | grep "No new credentials found" >/dev/null
 
@@ -74,15 +78,46 @@ unset SHODAN_API_KEY GITHUB_TOKEN GH_TOKEN GITLAB_TOKEN PDCP_API_KEY CHAOS_KEY \
 # shellcheck disable=SC1090
 source "$WIZARD"
 
-# 3. Catalog integrity (48 unique sources, 14 free)
-assert_eq "${#SOURCES[@]}" "48" "catalog total count"
+# 3. Catalog integrity (50 unique sources, 14 free)
+assert_eq "${#SOURCES[@]}" "50" "catalog total count"
+assert_eq "${#SOURCE_INFO[@]}" "50" "every source has one info line"
 free_cnt=0
 for e in "${SOURCES[@]}"; do
   IFS='|' read -r sname sttl surl stype stier <<<"$e"
   [[ -n "$sname" && -n "$sttl" && -n "$surl" && -n "$stype" && -n "$stier" ]] || fail_inner "malformed catalog entry: $e"
   [[ "$stier" == "free" ]] && free_cnt=$((free_cnt + 1))
+  source_info "$sname" || fail_inner "no info line for $sname"
+  IFS='|' read -r _ isup iwhat ibest iwatch igets iextra <<<"$INFO"
+  [[ -n "$iwhat" && -n "$ibest" && -n "$iwatch" && -n "$igets" && -z "$iextra" ]] || fail_inner "malformed info: $INFO"
+  case "$isup" in used|broken|keyless|dev|unused) ;; *) fail_inner "bad support value for $sname: $isup" ;; esac
 done
 assert_eq "$free_cnt" "14" "free tier source count"
+
+# 3b. Support follows the installed Amass, not just the built-in table.
+# expect_support VERSION "PLUGIN PLUGIN..." "Source=support ..."
+expect_support() {
+  local fake="$TMP_ROOT/amass-$1" plug pair
+  printf '#!/bin/sh\necho %s >&2\nexit 0\n' "$1" >"$fake"
+  for plug in $2; do
+    printf '# github.com/owasp-amass/amass/%s/engine/plugins/%s\n' "${1%%.*}" "$plug" >>"$fake"
+  done
+  chmod +x "$fake"
+  AMASS_BIN="$fake"; AMASS_DETECTED=""; AMASS_PLUGINS=""
+  for pair in $3; do
+    source_support "${pair%%=*}"
+    assert_eq "$SUPPORT" "${pair#*=}" "$1 support for ${pair%%=*}"
+  done
+}
+expect_support v5.1.3 "api.NewChaos api.NewHackerTarget api.NewBinaryEdge api/aviato.NewAviato" \
+  "Chaos=used Aviato=used HackerTarget=keyless BinaryEdge=broken Shodan=dev GitHub=unused LeakIX=unused"
+# A later release that ships new plugins and drops others, on a new major version
+expect_support v6.0.0 "api/shodan.NewShodan api.NewNetlas codehost.NewGitHubOrganizations" \
+  "Shodan=used Netlas=new GitHub=keyless Chaos=unused Censys=dev"
+expect_support v4.2.0 "" "Shodan=used PassiveTotal=broken Aviato=unused"
+# Unreadable build: fall back to the table
+expect_support v5.9.9 "" "Chaos=used Shodan=dev IPdata=unused"
+assert_eq "$AMASS_DETECTED" "none" "no plugin names means fallback"
+AMASS_BIN="$TMP_ROOT/amass-v5.1.3"; export AMASS_BIN; AMASS_DETECTED=""
 
 # 4. String & masking helpers
 assert_eq "$(mask_key "x")" "****" "mask 1-char"
@@ -114,6 +149,7 @@ datasources:
         apikey: null
 YAML
 assert_eq "$(configured_count)" "0" "null template configured_count"
+assert_eq "$(configured_names)" "" "null template configured_names"
 assert_eq "$(existing_entry Shodan)" "" "null template existing_entry"
 
 # 6. Fresh-install bootstrap + all 6 credential shapes + special chars
@@ -129,6 +165,15 @@ upsert_source "FacebookCT" 4320 "dualapp" "123456789012345" "fb_sec_111111" "987
 # Upsert idempotency (replace Shodan, count stays 6)
 upsert_source "Shodan" 10080 "key" "shodan_replaced_654321"
 assert_eq "$(configured_count)" "6" "configured_count after 6 upserts"
+
+# Status separates keys Amass uses from keys it ignores, and flags typos
+upsert_source "Chaos" 4320 "key" "chaos_key_123456"
+upsert_source "Shodann" 4320 "key" "typo_key_123456"
+assert_eq "$(used_count)" "1" "only Chaos counts as used"
+status_out="$("$WIZARD" --check)"
+[[ "$status_out" == *"will use"*"Chaos"*"not improving results"*"Shodan "*"in development"* ]] || fail_inner "status grouping: $status_out"
+[[ "$status_out" == *"Shodann"*"check the spelling"* ]] || fail_inner "status should flag unknown names"
+delete_source "Chaos"; delete_source "Shodann"
 
 # Verify tricky password & numeric string tag preserved verbatim
 got_pw="$(yq -r '.datasources[] | select(.name == "ZoomEye") | .creds.account.password' "$DS_CFG")"
@@ -397,6 +442,8 @@ set +e; validate_key "GitHub" "RATELIMIT_KEY" ""; rc=$?; set -e
 assert_eq "$rc" "3" "HTTP 429 returns rc=3 inconclusive"
 set +e; validate_key "GitHub" "SERVERERR_KEY" ""; rc=$?; set -e
 assert_eq "$rc" "3" "HTTP 503 returns rc=3 inconclusive"
+set +e; AMASS_WIZARD_MOCK_URL="http://127.0.0.1:1" validate_key "GitHub" "ANY_KEY" ""; rc=$?; set -e
+assert_eq "$rc/$VALIDATION_NOTE" "3/network/timeout error" "failed connection is reported as a network error"
 pass "Quota extraction & transient error classification (429/503 -> rc=3) verified"
 
 # Parallel `--verify` end-to-end test (all valid -> exit 0; with 1 bad rotated key -> exit 1)
