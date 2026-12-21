@@ -8,7 +8,7 @@
 
 Interactive install, credential import, & live-validation wizard for **OWASP Amass v5**.
 
-Amass's sample `datasources.yaml` lists dozens of services that take an API key, but **Amass v5.1.3 only reads keys for 10 of them, and 3 of those services have shut down or removed the API it calls**. It accepts the rest without a warning. `amass-wizard` shows which keys your installed Amass uses, explains what each source is good for, and gets you to a verified setup in minutes.
+Amass v5.1.3's sample `datasources.yaml` lists 38 sources, but **only 8 of them have a plugin that reads your key**. Aviato and Prospeo also read keys but aren't in the sample. **Of those 10, 3 have shut down or removed the API that Amass calls.** Amass accepts the rest without a warning. `amass-wizard` shows which keys your installed Amass uses, explains what each source is good for, and gets you to a verified setup in minutes.
 
 ## Which keys does Amass v5 use?
 
@@ -20,7 +20,7 @@ Amass's sample `datasources.yaml` lists dozens of services that take an API key,
 | **In development upstream** | Shodan, Censys, IPinfo, FOFA, ZoomEye |
 | **Not used** | The other 34, including GitHub, GitLab, URLScan and AlienVault. They worked in v4.2.0. |
 
-The v5 rewrite removed the v4 source scripts, and most have not been rebuilt. This table was checked against the source code on 2026-12-21. The wizard reads the plugin list from your installed Amass, so its answer follows your version when you upgrade. If it can't read the list, it says so and assumes v5.1.3.
+The wizard's catalog has 50 sources: the 48 in Amass v4.2.0's sample file, plus Aviato and Prospeo. The v5 rewrite removed the v4 source scripts, and most have not been rebuilt. This table was checked against the source code on 2026-12-21. The wizard reads the plugin list from your installed Amass, so its answer follows your version when you upgrade. If it can't read the list, it says so and assumes v5.1.3.
 
 ---
 
@@ -152,7 +152,7 @@ All other sources save cleanly with `no online check available`.
 
 ## Credential Shapes & Multi-Key Rotation
 
-Supports all six credential structures from upstream [`examples/datasources.yaml`](https://github.com/owasp-amass/amass/blob/master/examples/datasources.yaml), plus arbitrary `account2`, `account3`, ... rotation slots:
+Supports all six credential structures from upstream [`examples/datasources.yaml`](https://github.com/owasp-amass/amass/blob/v4.2.0/examples/datasources.yaml) (v4.2.0), plus arbitrary `account2`, `account3`, ... rotation slots:
 
 - `account.apikey` — most sources
 - `account.apikey` (+ optional `account.secret`) — Censys
